@@ -1,0 +1,711 @@
+mkdir -p ~/zmail-platform && cd ~/zmail-platform
+
+cat << 'EOF' > manifest.json
+{
+  "name": "ZMAIL Shield",
+  "short_name": "ZMAIL Shield",
+  "description": "Your Email. Your Control. Instant Scam & Link Scanner.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2092/2092663.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "/",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}
+EOF
+
+cat << 'EOF' > sw.js
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (e) => {
+  e.waitUntil(clients.claim());
+});
+
+self.addEventListener("fetch", (e) => {
+  e.respondWith(fetch(e.request).catch(() => new Response("Offline")));
+});
+EOF
+
+cat << 'EOF' > index.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZMAIL Shield — Your Email. Your Control.</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="toast"></div>
+
+  <nav>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        ZMAIL <span>SHIELD</span>
+      </a>
+
+      <div class="nav-actions">
+        <button class="btn-outline" id="langBtn" onclick="toggleLang()">తెలుగు</button>
+        <button class="btn-primary" id="installBtn" style="display:none;" onclick="installApp()">+ Install App</button>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero-wrap">
+    <div class="container">
+      <div class="pill" data-i18n="pill">1-Tap Share &amp; Scan • Zero Tracking</div>
+      <h1>
+        <span data-i18n="hero_1">Your Email.</span>
+        <span class="text-gradient" data-i18n="hero_2">Your Control.</span>
+      </h1>
+      <p data-i18n="hero_sub">
+        Share any email or link directly from Gmail/WhatsApp into ZMAIL Shield for instant scam &amp; tracker detection.
+      </p>
+
+      <div class="install-banner">
+        <div>
+          <strong>Direct Share Setup:</strong> Open browser menu (⋮) → <strong>"Add to Home screen / Install app"</strong>. Next time, tap <strong>Share</strong> in any email app and select <strong>ZMAIL Shield</strong>!
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="app-window">
+      <div class="app-topbar">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabBtnScanner" onclick="switchTab('scanner', this)" data-i18n="tab_scan">Scanner</button>
+          <button class="tab-btn" id="tabBtnHistory" onclick="switchTab('history', this)">History (<span id="histCount">0</span>)</button>
+          <button class="tab-btn" id="tabBtnAccount" onclick="switchTab('account', this)">Cloud Sync</button>
+        </div>
+        <span class="h-meta" id="modeBadge">Instant Mode</span>
+      </div>
+
+      <div class="app-body">
+        <div id="tab-scanner" class="panel active">
+          <div id="sharedAlert" class="shared-alert">
+            ✓ Shared content received &amp; scanned automatically!
+          </div>
+
+          <label for="senderInput" data-i18n="lbl_sender">Sender Email (Optional)</label>
+          <input id="senderInput" type="text" placeholder="e.g. support@g00gle-verify.tk" />
+
+          <label for="contentInput" data-i18n="lbl_content">Shared Email Text or Link</label>
+          <textarea id="contentInput" placeholder="Paste or share any email text / suspicious link here..."></textarea>
+
+          <div class="btn-row">
+            <button class="btn-accent" onclick="handleScan()" data-i18n="btn_scan">Scan Now</button>
+            <button class="btn-outline" onclick="pasteFromClipboard()" data-i18n="btn_paste">Paste</button>
+            <button class="btn-outline" onclick="loadSample('phish')">Scam Demo</button>
+            <button class="btn-outline" onclick="loadSample('clean')">Safe Demo</button>
+            <button class="btn-outline" onclick="clearInputs()">Clear</button>
+          </div>
+
+          <div id="resultBox" class="result-card" style="display:none;">
+            <div class="res-head">
+              <div>
+                <div class="h-meta">ZMAIL Shield Verdict</div>
+                <h3 id="resTitle">Safe</h3>
+              </div>
+              <span id="resBadge" class="badge">0/100</span>
+            </div>
+
+            <div class="meter-track">
+              <div id="riskBarFill" class="meter-fill"></div>
+            </div>
+
+            <p id="resExplanation" class="res-explain"></p>
+
+            <div class="grid-2">
+              <div class="sub-box">
+                <h4>Phishing &amp; Link Signals</h4>
+                <ul id="resPhishList"></ul>
+              </div>
+              <div class="sub-box">
+                <h4>Tracker &amp; Domain Flags</h4>
+                <ul id="resTrackerList"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-history" class="panel">
+          <div class="hist-head">
+            <div>
+              <h3>Recent Scans</h3>
+              <p class="h-meta">Saved locally &amp; synced to Supabase when signed in.</p>
+            </div>
+            <button class="btn-danger" onclick="clearHistory()">Clear All</button>
+          </div>
+          <div id="historyList"></div>
+        </div>
+
+        <div id="tab-account" class="panel">
+          <div id="loggedOutBox" class="auth-card">
+            <h3>Optional Cloud Sync</h3>
+            <p class="h-meta auth-sub">Sign in to sync scan history across devices via Supabase RLS.</p>
+            <input id="emailInput" type="email" placeholder="Email address" />
+            <input id="passwordInput" type="password" placeholder="Password (min 6 chars)" />
+            <button class="btn-primary full-btn" onclick="handleAuth('login')">Sign In</button>
+            <button class="btn-outline full-btn" onclick="handleAuth('signup')">Create Account</button>
+          </div>
+
+          <div id="loggedInBox" class="auth-card" style="display:none;">
+            <span class="badge b-safe active-badge">Cloud Sync Active</span>
+            <h3 id="userEmailDisplay" class="user-mail"></h3>
+            <button class="btn-danger" onclick="logout()">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
+EOF
+
+cat << 'EOF' > style.css
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --primary: #0f172a;
+  --accent: #2563eb;
+  --accent-2: #4f46e5;
+  --safe: #16a34a;
+  --warn: #d97706;
+  --danger: #dc2626;
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.08);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+a { color: inherit; text-decoration: none; }
+.container { max-width: 960px; margin: 0 auto; padding: 0 18px; }
+
+nav {
+  position: sticky; top: 0; z-index: 50;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.nav-inner { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 9px; font-size: 1.1rem; font-weight: 800; letter-spacing: -0.4px; }
+.brand-icon {
+  width: 32px; height: 32px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: flex; align-items: center; justify-content: center; color: #fff;
+}
+.nav-actions { display: flex; align-items: center; gap: 8px; }
+
+button {
+  cursor: pointer; border: none; border-radius: 10px; padding: 9px 15px;
+  font-size: 0.85rem; font-weight: 600; transition: all 0.16s ease; font-family: inherit;
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-accent { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.25); }
+.btn-outline { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.btn-outline:hover:not(:disabled) { background: var(--surface-2); }
+.btn-danger { background: rgba(220, 38, 38, 0.08); color: var(--danger); border: 1px solid rgba(220, 38, 38, 0.22); }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.full-btn { width: 100%; margin-bottom: 8px; }
+
+.hero-wrap { padding: 34px 0 20px; text-align: center; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; font-weight: 700;
+  color: var(--accent); background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.2);
+  padding: 4px 12px; border-radius: 999px; margin-bottom: 12px;
+}
+.hero-wrap h1 { font-size: clamp(1.8rem, 4.5vw, 2.7rem); font-weight: 800; letter-spacing: -0.9px; line-height: 1.15; margin-bottom: 10px; }
+.text-gradient { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.hero-wrap p { max-width: 580px; margin: 0 auto 14px; color: var(--muted); font-size: 0.95rem; }
+
+.install-banner {
+  background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  border-radius: 14px; padding: 12px 16px; margin: 0 auto 18px;
+  font-size: 0.84rem; text-align: left;
+}
+
+.app-window { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-lg); margin-bottom: 50px; }
+.app-topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; background: var(--surface-2); border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 10px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab-btn { background: transparent; color: var(--muted); padding: 8px 13px; border-radius: 8px; }
+.tab-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+.app-body { padding: 20px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+.shared-alert {
+  background: rgba(22, 163, 74, 0.09); border: 1px solid rgba(22, 163, 74, 0.25);
+  color: #166534; padding: 10px 14px; border-radius: 12px; font-size: 0.84rem;
+  font-weight: 600; margin-bottom: 14px; display: none;
+}
+
+label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+input, textarea {
+  width: 100%; padding: 11px 13px; border: 1px solid var(--border); border-radius: 11px;
+  font-size: 0.92rem; margin-bottom: 12px; background: var(--surface); color: var(--text); outline: none; font-family: inherit;
+}
+input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+textarea { min-height: 110px; resize: vertical; }
+
+.result-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-top: 18px; box-shadow: var(--shadow-sm); }
+.res-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.res-explain { font-size: 0.9rem; }
+.meter-track { width: 100%; height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; margin: 12px 0 14px; }
+.meter-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.35s ease; }
+
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 14px; }
+.sub-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 13px; }
+.sub-box h4 { font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+.sub-box ul { padding-left: 18px; font-size: 0.86rem; }
+.sub-box li { margin-bottom: 4px; }
+
+.badge { font-size: 0.75rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+.b-safe { background: rgba(22, 163, 74, 0.12); color: var(--safe); }
+.b-warn { background: rgba(217, 119, 6, 0.12); color: var(--warn); }
+.b-high { background: rgba(220, 38, 38, 0.12); color: var(--danger); }
+
+.hist-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; }
+.hist-head h3 { font-size: 1rem; }
+.history-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 13px 14px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 9px;
+  background: var(--surface); cursor: pointer;
+}
+.h-title { font-weight: 700; font-size: 0.9rem; word-break: break-all; }
+.h-meta { font-size: 0.78rem; color: var(--muted); }
+
+.auth-card { max-width: 400px; margin: 10px auto; text-align: center; }
+.auth-card h3 { margin-bottom: 6px; }
+.auth-sub { margin-bottom: 16px; }
+.active-badge { margin-bottom: 10px; display: inline-block; }
+.user-mail { margin-bottom: 14px; }
+
+#toast {
+  position: fixed; bottom: 20px; right: 20px; background: var(--primary); color: #fff;
+  padding: 10px 16px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+  display: none; z-index: 120;
+}
+EOF
+
+cat << 'EOF' > app.js
+// REPLACE WITH YOUR SUPABASE PROJECT URL & ANON KEY
+const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+
+const isConfigured =
+  SUPABASE_URL.startsWith("https://") &&
+  !SUPABASE_URL.includes("YOUR_PROJECT_ID") &&
+  SUPABASE_ANON_KEY.length > 20;
+
+const sb = isConfigured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+let currentLang = "en";
+let currentUser = null;
+let historyItems = JSON.parse(localStorage.getItem("zmail_shield_history") || "[]");
+let deferredPrompt = null;
+
+const I18N = {
+  en: {
+    pill: "1-Tap Share & Scan • Zero Tracking",
+    hero_1: "Your Email.",
+    hero_2: "Your Control.",
+    hero_sub: "Share any email or link directly from Gmail/WhatsApp into ZMAIL Shield for instant scam & tracker detection.",
+    tab_scan: "Scanner",
+    lbl_sender: "Sender Email (Optional)",
+    lbl_content: "Shared Email Text or Link",
+    btn_scan: "Scan Now",
+    btn_paste: "Paste"
+  },
+  te: {
+    pill: "1-ట్యాప్ షేర్ & స్కాన్ • జీరో ట్రాకింగ్",
+    hero_1: "మీ ఈమెయిల్.",
+    hero_2: "మీ నియంత్రణ.",
+    hero_sub: "Gmail లేదా WhatsApp నుండి ఏదైనా ఈమెయిల్ లేదా లింక్‌ను నేరుగా ZMAIL Shield కి Share చేసి వెంటనే చెక్ చేయండి.",
+    tab_scan: "స్కానర్",
+    lbl_sender: "పంపినవారి ఈమెయిల్ (ఐచ్ఛికం)",
+    lbl_content: "షేర్ చేసిన ఈమెయిల్ లేదా లింక్",
+    btn_scan: "ఇప్పుడే స్కాన్ చేయండి",
+    btn_paste: "పేస్ట్"
+  }
+};
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById("installBtn").style.display = "inline-block";
+});
+
+async function installApp() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById("installBtn").style.display = "none";
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => { t.style.display = "none"; }, 2800);
+}
+
+function toggleLang() {
+  currentLang = currentLang === "en" ? "te" : "en";
+  document.getElementById("langBtn").textContent = currentLang === "en" ? "తెలుగు" : "English";
+  document.querySelectorAll("[data-i18n]").forEach(el => {
+    const k = el.getAttribute("data-i18n");
+    if (I18N[currentLang][k]) el.textContent = I18N[currentLang][k];
+  });
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  btn.classList.add("active");
+  document.getElementById("tab-" + name).classList.add("active");
+}
+
+async function pasteFromClipboard() {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) {
+      document.getElementById("contentInput").value = text;
+      handleScan();
+    } else {
+      showToast("Clipboard is empty");
+    }
+  } catch {
+    showToast("Long-press inside box and tap Paste");
+  }
+}
+
+function loadSample(type) {
+  if (type === "phish") {
+    document.getElementById("senderInput").value = "security@sbi-kyc-update.tk";
+    document.getElementById("contentInput").value =
+      "URGENT: Your account will be suspended in 2 hours. Verify KYC now: http://bit.ly/3xFakeKyc";
+  } else {
+    document.getElementById("senderInput").value = "updates@github.com";
+    document.getElementById("contentInput").value =
+      "Your deployment on zmail-platform succeeded. View build logs at https://github.com";
+  }
+  handleScan();
+}
+
+function clearInputs() {
+  document.getElementById("senderInput").value = "";
+  document.getElementById("contentInput").value = "";
+  document.getElementById("resultBox").style.display = "none";
+  document.getElementById("sharedAlert").style.display = "none";
+}
+
+function analyzeThreat(sender, content) {
+  let score = 0;
+  const phishFlags = [];
+  const trackerFlags = [];
+  const text = (sender + " " + content).toLowerCase();
+
+  const urgentWords = ["urgent", "suspend", "kyc", "verify immediately", "account blocked", "prize", "lottery", "otp", "bank alert", "click below"];
+  urgentWords.forEach(w => {
+    if (text.includes(w)) {
+      score += 18;
+      phishFlags.push(`Urgency / lure keyword detected: "${w}"`);
+    }
+  });
+
+  const riskyTlds = [".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".buzz"];
+  riskyTlds.forEach(tld => {
+    if (text.includes(tld)) {
+      score += 25;
+      phishFlags.push(`High-risk domain extension (${tld})`);
+    }
+  });
+
+  const shorteners = ["bit.ly", "tinyurl.com", "t.co", "rb.gy", "cutt.ly", "is.gd"];
+  shorteners.forEach(s => {
+    if (text.includes(s)) {
+      score += 20;
+      phishFlags.push(`Shortened URL hides real destination (${s})`);
+    }
+  });
+
+  if (/http:\/\/\d+\.\d+\.\d+\.\d+/.test(text)) {
+    score += 35;
+    phishFlags.push("Raw IP address URL detected instead of domain");
+  }
+
+  if (text.includes("http://") && !text.includes("https://")) {
+    score += 15;
+    phishFlags.push("Unencrypted HTTP link (not HTTPS)");
+  }
+
+  if (/(utm_source|utm_campaign|mc_eid|fbclid|gclid|track|pixel|open\.php)/i.test(text)) {
+    score += 10;
+    trackerFlags.push("Marketing / email open tracking parameters found");
+  }
+
+  if (/<img[^>]+(width=["']?1["']?|height=["']?1["']?)/i.test(content)) {
+    score += 15;
+    trackerFlags.push("Hidden 1x1 spy tracking pixel detected");
+  }
+
+  if (sender && sender.includes("@")) {
+    const domain = sender.split("@")[1] || "";
+    if (/(g00gle|paypa1|amaz0n|sbi-|hdfc-|icici-)/i.test(domain)) {
+      score += 35;
+      phishFlags.push(`Lookalike / spoofed brand domain: ${domain}`);
+    }
+  }
+
+  score = Math.min(100, score);
+  if (phishFlags.length === 0) phishFlags.push("No obvious phishing patterns detected");
+  if (trackerFlags.length === 0) trackerFlags.push("No hidden tracking pixels or UTM tags found");
+
+  let level = "safe", verdict = "Low Risk / Looks Clean", explain = "No known scam links or hidden trackers detected. Still verify sender before sharing sensitive data.";
+  if (score >= 55) {
+    level = "high";
+    verdict = "High Risk — Likely Phishing / Scam";
+    explain = "Multiple danger signals found. Do NOT click links, enter passwords, or share OTPs.";
+  } else if (score >= 20) {
+    level = "warn";
+    verdict = "Caution — Suspicious Signals";
+    explain = "Contains shortened links, tracking parameters, or unverified patterns. Proceed carefully.";
+  }
+
+  return { score, level, verdict, explain, phishFlags, trackerFlags };
+}
+
+async function handleScan(isAutoShared = false) {
+  const sender = document.getElementById("senderInput").value.trim();
+  const content = document.getElementById("contentInput").value.trim();
+
+  if (!content && !sender) {
+    showToast("Paste or share an email/link first");
+    return;
+  }
+
+  const res = analyzeThreat(sender, content);
+  renderResult(res);
+
+  if (isAutoShared) {
+    document.getElementById("sharedAlert").style.display = "block";
+  }
+
+  const record = {
+    id: Date.now(),
+    sender: sender || "Shared Content",
+    preview: (content || sender).slice(0, 90),
+    fullContent: content,
+    score: res.score,
+    level: res.level,
+    verdict: res.verdict,
+    created_at: new Date().toLocaleString()
+  };
+
+  historyItems.unshift(record);
+  historyItems = historyItems.slice(0, 30);
+  localStorage.setItem("zmail_shield_history", JSON.stringify(historyItems));
+  renderHistory();
+
+  if (sb && currentUser) {
+    await sb.from("scans").insert({
+      user_id: currentUser.id,
+      sender: record.sender,
+      content: content,
+      risk_score: res.score,
+      verdict: res.verdict
+    });
+  }
+}
+
+function renderResult(res) {
+  const box = document.getElementById("resultBox");
+  const badge = document.getElementById("resBadge");
+  const bar = document.getElementById("riskBarFill");
+
+  box.style.display = "block";
+  document.getElementById("resTitle").textContent = res.verdict;
+  document.getElementById("resExplanation").textContent = res.explain;
+  badge.textContent = `${res.score}/100`;
+
+  badge.className = "badge " + (res.level === "high" ? "b-high" : res.level === "warn" ? "b-warn" : "b-safe");
+  bar.style.width = Math.max(8, res.score) + "%";
+  bar.style.background = res.level === "high" ? "var(--danger)" : res.level === "warn" ? "var(--warn)" : "var(--safe)";
+
+  document.getElementById("resPhishList").innerHTML = res.phishFlags.map(f => `<li>${f}</li>`).join("");
+  document.getElementById("resTrackerList").innerHTML = res.trackerFlags.map(f => `<li>${f}</li>`).join("");
+}
+
+function renderHistory() {
+  document.getElementById("histCount").textContent = historyItems.length;
+  const list = document.getElementById("historyList");
+  if (!historyItems.length) {
+    list.innerHTML = `<p class="h-meta">No scans yet. Share an email or paste a link to test.</p>`;
+    return;
+  }
+  list.innerHTML = historyItems.map(item => `
+    <div class="history-item" onclick='reloadScan(${JSON.stringify(item).replace(/'/g, "&#39;")})'>
+      <div>
+        <div class="h-title">${item.sender}</div>
+        <div class="h-meta">${item.preview}</div>
+      </div>
+      <span class="badge ${item.level === "high" ? "b-high" : item.level === "warn" ? "b-warn" : "b-safe"}">${item.score}/100</span>
+    </div>
+  `).join("");
+}
+
+function reloadScan(item) {
+  document.getElementById("senderInput").value = item.sender === "Shared Content" ? "" : item.sender;
+  document.getElementById("contentInput").value = item.fullContent || item.preview;
+  switchTab("scanner", document.getElementById("tabBtnScanner"));
+  handleScan(false);
+}
+
+async function clearHistory() {
+  historyItems = [];
+  localStorage.removeItem("zmail_shield_history");
+  if (sb && currentUser) {
+    await sb.from("scans").delete().eq("user_id", currentUser.id);
+  }
+  renderHistory();
+  showToast("History cleared");
+}
+
+function checkIncomingShare() {
+  const params = new URLSearchParams(window.location.search);
+  const title = params.get("title") || "";
+  const text = params.get("text") || "";
+  const url = params.get("url") || "";
+
+  const combined = [title, text, url].filter(Boolean).join("\n\n").trim();
+  if (combined) {
+    document.getElementById("contentInput").value = combined;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    handleScan(true);
+  }
+}
+
+async function loadCloudHistory() {
+  if (!sb || !currentUser) return;
+  const { data } = await sb
+    .from("scans")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  if (data && data.length) {
+    historyItems = data.map(row => ({
+      id: row.id,
+      sender: row.sender || "Shared Content",
+      preview: (row.content || row.sender || "").slice(0, 90),
+      fullContent: row.content || "",
+      score: row.risk_score || 0,
+      level: row.risk_score >= 55 ? "high" : row.risk_score >= 20 ? "warn" : "safe",
+      verdict: row.verdict || "Scanned"
+    }));
+    renderHistory();
+  }
+}
+
+async function handleAuth(type) {
+  if (!sb) {
+    showToast("Add Supabase URL & Key in app.js first");
+    return;
+  }
+  const email = document.getElementById("emailInput").value.trim();
+  const password = document.getElementById("passwordInput").value.trim();
+  if (!email || password.length < 6) {
+    showToast("Enter valid email & 6+ char password");
+    return;
+  }
+  const { data, error } = type === "login"
+    ? await sb.auth.signInWithPassword({ email, password })
+    : await sb.auth.signUp({ email, password });
+
+  if (error) {
+    showToast(error.message);
+  } else {
+    currentUser = data.user;
+    updateAuthUI();
+    await loadCloudHistory();
+    showToast(type === "login" ? "Signed in!" : "Account created!");
+  }
+}
+
+async function logout() {
+  if (sb) await sb.auth.signOut();
+  currentUser = null;
+  updateAuthUI();
+  showToast("Signed out");
+}
+
+function updateAuthUI() {
+  const loggedIn = !!currentUser;
+  document.getElementById("loggedOutBox").style.display = loggedIn ? "none" : "block";
+  document.getElementById("loggedInBox").style.display = loggedIn ? "block" : "none";
+  document.getElementById("modeBadge").textContent = loggedIn ? "Cloud Synced" : "Instant Mode";
+  if (loggedIn) {
+    document.getElementById("userEmailDisplay").textContent = currentUser.email;
+  }
+}
+
+(async function init() {
+  renderHistory();
+  if (sb) {
+    const { data } = await sb.auth.getUser();
+    currentUser = data?.user || null;
+    updateAuthUI();
+    if (currentUser) await loadCloudHistory();
+  }
+  checkIncomingShare();
+})();
+EOF
+
+ls -la
