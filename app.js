@@ -293,9 +293,7 @@ function checkIncomingShare() {
   const text = params.get("text") || "";
   const url = params.get("url") || "";
 
-  const combined = [title, text, url].filter(Boolean).join("
-
-").trim();
+  const combined = [title, text, url].filter(Boolean).join("\\n\\n").trim();
   if (combined) {
     document.getElementById("contentInput").value = combined;
     window.history.replaceState({}, document.title, window.location.pathname);
