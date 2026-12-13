@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZMAIL Shield — Your Email. Your Control.</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="toast"></div>
+
+  <nav>
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-icon">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </span>
+        ZMAIL <span>SHIELD</span>
+      </a>
+
+      <div class="nav-actions">
+        <button class="btn-outline" id="langBtn" onclick="toggleLang()">తెలుగు</button>
+        <button class="btn-primary" id="installBtn" style="display:none;" onclick="installApp()">+ Install App</button>
+      </div>
+    </div>
+  </nav>
+
+  <header class="hero-wrap">
+    <div class="container">
+      <div class="pill" data-i18n="pill">1-Tap Share &amp; Scan • Zero Tracking</div>
+      <h1>
+        <span data-i18n="hero_1">Your Email.</span>
+        <span class="text-gradient" data-i18n="hero_2">Your Control.</span>
+      </h1>
+      <p data-i18n="hero_sub">
+        Share any email or link directly from Gmail/WhatsApp into ZMAIL Shield for instant scam &amp; tracker detection.
+      </p>
+
+      <div class="install-banner">
+        <div>
+          <strong>Direct Share Setup:</strong> Open browser menu (⋮) → <strong>"Add to Home screen / Install app"</strong>. Next time, tap <strong>Share</strong> in any email app and select <strong>ZMAIL Shield</strong>!
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="app-window">
+      <div class="app-topbar">
+        <div class="tabs">
+          <button class="tab-btn active" id="tabBtnScanner" onclick="switchTab('scanner', this)" data-i18n="tab_scan">Scanner</button>
+          <button class="tab-btn" id="tabBtnHistory" onclick="switchTab('history', this)">History (<span id="histCount">0</span>)</button>
+          <button class="tab-btn" id="tabBtnAccount" onclick="switchTab('account', this)">Cloud Sync</button>
+        </div>
+        <span class="h-meta" id="modeBadge">Instant Mode</span>
+      </div>
+
+      <div class="app-body">
+        <div id="tab-scanner" class="panel active">
+          <div id="sharedAlert" class="shared-alert">
+            ✓ Shared content received &amp; scanned automatically!
+          </div>
+
+          <label for="senderInput" data-i18n="lbl_sender">Sender Email (Optional)</label>
+          <input id="senderInput" type="text" placeholder="e.g. support@g00gle-verify.tk" />
+
+          <label for="contentInput" data-i18n="lbl_content">Shared Email Text or Link</label>
+          <textarea id="contentInput" placeholder="Paste or share any email text / suspicious link here..."></textarea>
+
+          <div class="btn-row">
+            <button class="btn-accent" onclick="handleScan()" data-i18n="btn_scan">Scan Now</button>
+            <button class="btn-outline" onclick="pasteFromClipboard()" data-i18n="btn_paste">Paste</button>
+            <button class="btn-outline" onclick="loadSample('phish')">Scam Demo</button>
+            <button class="btn-outline" onclick="loadSample('clean')">Safe Demo</button>
+            <button class="btn-outline" onclick="clearInputs()">Clear</button>
+          </div>
+
+          <div id="resultBox" class="result-card" style="display:none;">
+            <div class="res-head">
+              <div>
+                <div class="h-meta">ZMAIL Shield Verdict</div>
+                <h3 id="resTitle">Safe</h3>
+              </div>
+              <span id="resBadge" class="badge">0/100</span>
+            </div>
+
+            <div class="meter-track">
+              <div id="riskBarFill" class="meter-fill"></div>
+            </div>
+
+            <p id="resExplanation" class="res-explain"></p>
+
+            <div class="grid-2">
+              <div class="sub-box">
+                <h4>Phishing &amp; Link Signals</h4>
+                <ul id="resPhishList"></ul>
+              </div>
+              <div class="sub-box">
+                <h4>Tracker &amp; Domain Flags</h4>
+                <ul id="resTrackerList"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-history" class="panel">
+          <div class="hist-head">
+            <div>
+              <h3>Recent Scans</h3>
+              <p class="h-meta">Saved locally &amp; synced to Supabase when signed in.</p>
+            </div>
+            <button class="btn-danger" onclick="clearHistory()">Clear All</button>
+          </div>
+          <div id="historyList"></div>
+        </div>
+
+        <div id="tab-account" class="panel">
+          <div id="loggedOutBox" class="auth-card">
+            <h3>Optional Cloud Sync</h3>
+            <p class="h-meta auth-sub">Sign in to sync scan history across devices via Supabase RLS.</p>
+            <input id="emailInput" type="email" placeholder="Email address" />
+            <input id="passwordInput" type="password" placeholder="Password (min 6 chars)" />
+            <button class="btn-primary full-btn" onclick="handleAuth('login')">Sign In</button>
+            <button class="btn-outline full-btn" onclick="handleAuth('signup')">Create Account</button>
+          </div>
+
+          <div id="loggedInBox" class="auth-card" style="display:none;">
+            <span class="badge b-safe active-badge">Cloud Sync Active</span>
+            <h3 id="userEmailDisplay" class="user-mail"></h3>
+            <button class="btn-danger" onclick="logout()">Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
