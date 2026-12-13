@@ -33,20 +33,14 @@
 
   <header class="hero-wrap">
     <div class="container">
-      <div class="pill" data-i18n="pill">1-Tap Share &amp; Scan • Zero Tracking</div>
+      <div class="pill" data-i18n="pill">Smart Scam, Link &amp; Tracker Shield</div>
       <h1>
         <span data-i18n="hero_1">Your Email.</span>
         <span class="text-gradient" data-i18n="hero_2">Your Control.</span>
       </h1>
       <p data-i18n="hero_sub">
-        Share any email or link directly from Gmail/WhatsApp into ZMAIL Shield for instant scam &amp; tracker detection.
+        Paste, share, or scan any email, link, or QR code to detect phishing, fake domains, and hidden spy trackers before clicking.
       </p>
-
-      <div class="install-banner">
-        <div>
-          <strong>Direct Share Setup:</strong> Open browser menu (⋮) → <strong>"Add to Home screen / Install app"</strong>. Next time, tap <strong>Share</strong> in any email app and select <strong>ZMAIL Shield</strong>!
-        </div>
-      </div>
     </div>
   </header>
 
@@ -64,22 +58,24 @@
       <div class="app-body">
         <div id="tab-scanner" class="panel active">
           <div id="sharedAlert" class="shared-alert">
-            ✓ Shared content received &amp; scanned automatically!
+            ✓ Content detected &amp; scanned automatically!
           </div>
 
           <label for="senderInput" data-i18n="lbl_sender">Sender Email (Optional)</label>
           <input id="senderInput" type="text" placeholder="e.g. support@g00gle-verify.tk" />
 
-          <label for="contentInput" data-i18n="lbl_content">Shared Email Text or Link</label>
-          <textarea id="contentInput" placeholder="Paste or share any email text / suspicious link here..."></textarea>
+          <label for="contentInput" data-i18n="lbl_content">Email Text, Link, or HTML</label>
+          <textarea id="contentInput" placeholder="Paste email content, suspicious URL, or message here..."></textarea>
 
           <div class="btn-row">
             <button class="btn-accent" onclick="handleScan()" data-i18n="btn_scan">Scan Now</button>
-            <button class="btn-outline" onclick="pasteFromClipboard()" data-i18n="btn_paste">Paste</button>
+            <button class="btn-outline" onclick="pasteFromClipboard()" data-i18n="btn_paste">Paste &amp; Scan</button>
+            <button class="btn-outline" onclick="triggerQRScan()">Scan QR Image</button>
             <button class="btn-outline" onclick="loadSample('phish')">Scam Demo</button>
             <button class="btn-outline" onclick="loadSample('clean')">Safe Demo</button>
             <button class="btn-outline" onclick="clearInputs()">Clear</button>
           </div>
+          <input type="file" id="qrFileInput" accept="image/*" style="display:none;" onchange="handleQRImage(event)" />
 
           <div id="resultBox" class="result-card" style="display:none;">
             <div class="res-head">
@@ -98,11 +94,11 @@
 
             <div class="grid-2">
               <div class="sub-box">
-                <h4>Phishing &amp; Link Signals</h4>
+                <h4>Phishing &amp; Deep URL Signals</h4>
                 <ul id="resPhishList"></ul>
               </div>
               <div class="sub-box">
-                <h4>Tracker &amp; Domain Flags</h4>
+                <h4>Extracted Links &amp; Trackers</h4>
                 <ul id="resTrackerList"></ul>
               </div>
             </div>
