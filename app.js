@@ -1,4 +1,3 @@
-// REPLACE WITH YOUR SUPABASE PROJECT URL & ANON KEY
 const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
 const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 
@@ -16,26 +15,26 @@ let deferredPrompt = null;
 
 const I18N = {
   en: {
-    pill: "1-Tap Share & Scan • Zero Tracking",
+    pill: "Smart Scam, Link & Tracker Shield",
     hero_1: "Your Email.",
     hero_2: "Your Control.",
-    hero_sub: "Share any email or link directly from Gmail/WhatsApp into ZMAIL Shield for instant scam & tracker detection.",
+    hero_sub: "Paste, share, or scan any email, link, or QR code to detect phishing, fake domains, and hidden spy trackers before clicking.",
     tab_scan: "Scanner",
     lbl_sender: "Sender Email (Optional)",
-    lbl_content: "Shared Email Text or Link",
+    lbl_content: "Email Text, Link, or HTML",
     btn_scan: "Scan Now",
-    btn_paste: "Paste"
+    btn_paste: "Paste & Scan"
   },
   te: {
-    pill: "1-ట్యాప్ షేర్ & స్కాన్ • జీరో ట్రాకింగ్",
+    pill: "స్మార్ట్ స్కామ్, లింక్ & ట్రాకర్ షీల్డ్",
     hero_1: "మీ ఈమెయిల్.",
     hero_2: "మీ నియంత్రణ.",
-    hero_sub: "Gmail లేదా WhatsApp నుండి ఏదైనా ఈమెయిల్ లేదా లింక్‌ను నేరుగా ZMAIL Shield కి Share చేసి వెంటనే చెక్ చేయండి.",
+    hero_sub: "ఏదైనా ఈమెయిల్, లింక్ లేదా QR కోడ్‌ను స్కాన్ చేసి ఫిషింగ్, ఫేక్ డొమైన్లు మరియు ట్రాకర్లను ముందే గుర్తించండి.",
     tab_scan: "స్కానర్",
     lbl_sender: "పంపినవారి ఈమెయిల్ (ఐచ్ఛికం)",
-    lbl_content: "షేర్ చేసిన ఈమెయిల్ లేదా లింక్",
+    lbl_content: "ఈమెయిల్ టెక్స్ట్, లింక్ లేదా HTML",
     btn_scan: "ఇప్పుడే స్కాన్ చేయండి",
-    btn_paste: "పేస్ట్"
+    btn_paste: "పేస్ట్ & స్కాన్"
   }
 };
 
@@ -86,7 +85,7 @@ async function pasteFromClipboard() {
     const text = await navigator.clipboard.readText();
     if (text) {
       document.getElementById("contentInput").value = text;
-      handleScan();
+      handleScan(true);
     } else {
       showToast("Clipboard is empty");
     }
@@ -95,17 +94,48 @@ async function pasteFromClipboard() {
   }
 }
 
+// Native Android BarcodeDetector API for QR Code Phishing Scan
+function triggerQRScan() {
+  document.getElementById("qrFileInput").click();
+}
+
+async function handleQRImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!("BarcodeDetector" in window)) {
+    showToast("QR scan not supported on this browser — paste link instead");
+    return;
+  }
+
+  try {
+    const detector = new BarcodeDetector({ formats: ["qr_code"] });
+    const bitmap = await createImageBitmap(file);
+    const codes = await detector.detect(bitmap);
+
+    if (codes.length > 0 && codes[0].rawValue) {
+      document.getElementById("contentInput").value = codes[0].rawValue;
+      handleScan(true);
+    } else {
+      showToast("No QR code found in this image");
+    }
+  } catch {
+    showToast("Could not read QR image");
+  }
+  event.target.value = "";
+}
+
 function loadSample(type) {
   if (type === "phish") {
     document.getElementById("senderInput").value = "security@sbi-kyc-update.tk";
     document.getElementById("contentInput").value =
-      "URGENT: Your account will be suspended in 2 hours. Verify KYC now: http://bit.ly/3xFakeKyc";
+      "URGENT: Your account will be suspended in 2 hours. Verify KYC now: http://bit.ly/3xFakeKyc?utm_source=promo";
   } else {
-    document.getElementById("senderInput").value = "updates@github.com";
+    document.getElementById("senderInput").value = "messages-noreply@linkedin.com";
     document.getElementById("contentInput").value =
-      "Your deployment on zmail-platform succeeded. View build logs at https://github.com";
+      "You have 1 new message on LinkedIn. View it securely at https://www.linkedin.com/messaging/";
   }
-  handleScan();
+  handleScan(false);
 }
 
 function clearInputs() {
@@ -115,49 +145,84 @@ function clearInputs() {
   document.getElementById("sharedAlert").style.display = "none";
 }
 
+function extractUrls(text) {
+  const matches = text.match(/https?:\/\/[^\s"'<>]+/gi) || [];
+  return [...new Set(matches)];
+}
+
 function analyzeThreat(sender, content) {
   let score = 0;
   const phishFlags = [];
   const trackerFlags = [];
-  const text = (sender + " " + content).toLowerCase();
+  const combined = (sender + " " + content).trim();
+  const text = combined.toLowerCase();
 
-  const urgentWords = ["urgent", "suspend", "kyc", "verify immediately", "account blocked", "prize", "lottery", "otp", "bank alert", "click below"];
+  // 1. Extract all URLs inside content
+  const urls = extractUrls(combined);
+  if (urls.length > 0) {
+    trackerFlags.push(`Found ${urls.length} link(s): ${urls.slice(0, 2).join(", ")}`);
+  }
+
+  urls.forEach(u => {
+    const lowU = u.toLowerCase();
+    // @ symbol credential/redirect trick (e.g., https://google.com@evil.com)
+    if (lowU.includes("@")) {
+      score += 40;
+      phishFlags.push(`Deceptive "@" redirect trick in URL: ${u}`);
+    }
+    // Punycode homograph attack (xn--)
+    if (lowU.includes("xn--")) {
+      score += 35;
+      phishFlags.push(`Fake lookalike international domain (Punycode): ${u}`);
+    }
+    // Unencrypted HTTP
+    if (lowU.startsWith("http://")) {
+      score += 15;
+      phishFlags.push(`Unencrypted HTTP link (not HTTPS): ${u}`);
+    }
+    // Risky free/spam TLDs
+    if (/\.(tk|ml|ga|cf|gq|xyz|top|buzz|click|loan|work)(\/|$|\?)/i.test(lowU)) {
+      score += 25;
+      phishFlags.push(`High-risk domain extension in link: ${u}`);
+    }
+    // URL Shorteners
+    if (/(bit\.ly|tinyurl\.com|t\.co|rb\.gy|cutt\.ly|is\.gd|ow\.ly)/i.test(lowU)) {
+      score += 20;
+      phishFlags.push(`Shortened URL hides real destination: ${u}`);
+    }
+    // Raw IP address
+    if (/https?:\/\/\d+\.\d+\.\d+\.\d+/i.test(lowU)) {
+      score += 35;
+      phishFlags.push(`Raw IP address URL detected: ${u}`);
+    }
+  });
+
+  // 2. Social engineering & urgency lures
+  const urgentWords = ["urgent", "suspend", "kyc", "verify immediately", "account blocked", "prize", "lottery", "otp", "bank alert", "click below", "pan update"];
   urgentWords.forEach(w => {
     if (text.includes(w)) {
       score += 18;
-      phishFlags.push(`Urgency / lure keyword detected: "${w}"`);
+      phishFlags.push(`Urgency / lure keyword: "${w}"`);
     }
   });
 
-  const riskyTlds = [".tk", ".ml", ".ga", ".cf", ".gq", ".xyz", ".top", ".buzz"];
-  riskyTlds.forEach(tld => {
-    if (text.includes(tld)) {
+  // 3. Sender domain spoofing check
+  if (sender && sender.includes("@")) {
+    const domain = sender.split("@")[1]?.toLowerCase() || "";
+    if (/(g00gle|paypa1|amaz0n|sbi-|hdfc-|icici-|linkedln|micros0ft)/i.test(domain)) {
+      score += 40;
+      phishFlags.push(`Spoofed / lookalike sender domain: ${domain}`);
+    }
+    if (/\.(tk|ml|ga|cf|gq|xyz|top)$/i.test(domain)) {
       score += 25;
-      phishFlags.push(`High-risk domain extension (${tld})`);
+      phishFlags.push(`Suspicious sender domain extension: ${domain}`);
     }
-  });
-
-  const shorteners = ["bit.ly", "tinyurl.com", "t.co", "rb.gy", "cutt.ly", "is.gd"];
-  shorteners.forEach(s => {
-    if (text.includes(s)) {
-      score += 20;
-      phishFlags.push(`Shortened URL hides real destination (${s})`);
-    }
-  });
-
-  if (/http:\/\/\d+\.\d+\.\d+\.\d+/.test(text)) {
-    score += 35;
-    phishFlags.push("Raw IP address URL detected instead of domain");
   }
 
-  if (text.includes("http://") && !text.includes("https://")) {
-    score += 15;
-    phishFlags.push("Unencrypted HTTP link (not HTTPS)");
-  }
-
-  if (/(utm_source|utm_campaign|mc_eid|fbclid|gclid|track|pixel|open\.php)/i.test(text)) {
+  // 4. Hidden trackers & spy pixels
+  if (/(utm_source|utm_campaign|mc_eid|fbclid|gclid|track|open\.php)/i.test(text)) {
     score += 10;
-    trackerFlags.push("Marketing / email open tracking parameters found");
+    trackerFlags.push("Marketing / link click tracking parameters detected");
   }
 
   if (/<img[^>]+(width=["']?1["']?|height=["']?1["']?)/i.test(content)) {
@@ -165,51 +230,43 @@ function analyzeThreat(sender, content) {
     trackerFlags.push("Hidden 1x1 spy tracking pixel detected");
   }
 
-  if (sender && sender.includes("@")) {
-    const domain = sender.split("@")[1] || "";
-    if (/(g00gle|paypa1|amaz0n|sbi-|hdfc-|icici-)/i.test(domain)) {
-      score += 35;
-      phishFlags.push(`Lookalike / spoofed brand domain: ${domain}`);
-    }
-  }
-
   score = Math.min(100, score);
-  if (phishFlags.length === 0) phishFlags.push("No obvious phishing patterns detected");
-  if (trackerFlags.length === 0) trackerFlags.push("No hidden tracking pixels or UTM tags found");
+  if (phishFlags.length === 0) phishFlags.push("No phishing links or scam patterns detected");
+  if (trackerFlags.length === 0) trackerFlags.push("No hidden spy trackers or UTM tags found");
 
-  let level = "safe", verdict = "Low Risk / Looks Clean", explain = "No known scam links or hidden trackers detected. Still verify sender before sharing sensitive data.";
-  if (score >= 55) {
+  let level = "safe", verdict = "Low Risk / Looks Clean", explain = "No known scam links or hidden trackers found. Always verify sender before sharing OTPs or passwords.";
+  if (score >= 50) {
     level = "high";
     verdict = "High Risk — Likely Phishing / Scam";
-    explain = "Multiple danger signals found. Do NOT click links, enter passwords, or share OTPs.";
+    explain = "Danger signals detected! Do NOT click any links, download attachments, or share OTPs.";
   } else if (score >= 20) {
     level = "warn";
     verdict = "Caution — Suspicious Signals";
-    explain = "Contains shortened links, tracking parameters, or unverified patterns. Proceed carefully.";
+    explain = "Contains shortened URLs, unencrypted HTTP, or tracking links. Verify carefully before opening.";
   }
 
   return { score, level, verdict, explain, phishFlags, trackerFlags };
 }
 
-async function handleScan(isAutoShared = false) {
+async function handleScan(isAuto = false) {
   const sender = document.getElementById("senderInput").value.trim();
   const content = document.getElementById("contentInput").value.trim();
 
   if (!content && !sender) {
-    showToast("Paste or share an email/link first");
+    showToast("Paste an email, link, or scan a QR first");
     return;
   }
 
   const res = analyzeThreat(sender, content);
   renderResult(res);
 
-  if (isAutoShared) {
+  if (isAuto) {
     document.getElementById("sharedAlert").style.display = "block";
   }
 
   const record = {
     id: Date.now(),
-    sender: sender || "Shared Content",
+    sender: sender || "Link / Text Scan",
     preview: (content || sender).slice(0, 90),
     fullContent: content,
     score: res.score,
@@ -256,7 +313,7 @@ function renderHistory() {
   document.getElementById("histCount").textContent = historyItems.length;
   const list = document.getElementById("historyList");
   if (!historyItems.length) {
-    list.innerHTML = `<p class="h-meta">No scans yet. Share an email or paste a link to test.</p>`;
+    list.innerHTML = `<p class="h-meta">No scans yet. Paste a link, email, or QR image to test.</p>`;
     return;
   }
   list.innerHTML = historyItems.map(item => `
@@ -271,7 +328,7 @@ function renderHistory() {
 }
 
 function reloadScan(item) {
-  document.getElementById("senderInput").value = item.sender === "Shared Content" ? "" : item.sender;
+  document.getElementById("senderInput").value = item.sender === "Link / Text Scan" ? "" : item.sender;
   document.getElementById("contentInput").value = item.fullContent || item.preview;
   switchTab("scanner", document.getElementById("tabBtnScanner"));
   handleScan(false);
@@ -293,7 +350,7 @@ function checkIncomingShare() {
   const text = params.get("text") || "";
   const url = params.get("url") || "";
 
-  const combined = [title, text, url].filter(Boolean).join("\\n\\n").trim();
+  const combined = [title, text, url].filter(Boolean).join("\n\n").trim();
   if (combined) {
     document.getElementById("contentInput").value = combined;
     window.history.replaceState({}, document.title, window.location.pathname);
@@ -312,11 +369,11 @@ async function loadCloudHistory() {
   if (data && data.length) {
     historyItems = data.map(row => ({
       id: row.id,
-      sender: row.sender || "Shared Content",
+      sender: row.sender || "Link / Text Scan",
       preview: (row.content || row.sender || "").slice(0, 90),
       fullContent: row.content || "",
       score: row.risk_score || 0,
-      level: row.risk_score >= 55 ? "high" : row.risk_score >= 20 ? "warn" : "safe",
+      level: row.risk_score >= 50 ? "high" : row.risk_score >= 20 ? "warn" : "safe",
       verdict: row.verdict || "Scanned"
     }));
     renderHistory();
@@ -375,3 +432,4 @@ function updateAuthUI() {
   }
   checkIncomingShare();
 })();
+  
