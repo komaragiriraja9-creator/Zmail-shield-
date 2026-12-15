@@ -1,0 +1,170 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background-color: #0b0f17;
+  color: #e2e8f0;
+  padding: 20px 14px;
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.logo {
+  font-size: 1.6rem;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.subtitle {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+.card {
+  background: #131a26;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.samples {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.samples button {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.samples button:hover {
+  background: #334155;
+}
+
+label {
+  display: block;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  margin-bottom: 5px;
+  margin-top: 12px;
+}
+
+input, textarea {
+  width: 100%;
+  background: #0b0f17;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #f8fafc;
+  font-size: 0.95rem;
+}
+
+input:focus, textarea:focus {
+  outline: none;
+  border-color: #38bdf8;
+}
+
+#scanBtn {
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  background: #0284c7;
+  color: #fff;
+  font-weight: 600;
+  font-size: 1rem;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#scanBtn:hover {
+  background: #0369a1;
+}
+
+.hidden {
+  display: none;
+}
+
+.score-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #1e293b;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.badge.low { background: #064e3b; color: #34d399; }
+.badge.medium { background: #78350f; color: #fbbf24; }
+.badge.high { background: #7f1d1d; color: #f87171; }
+
+.score-circle {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.score-circle small {
+  font-size: 0.9rem;
+  color: #94a3b8;
+}
+
+.section {
+  margin-top: 14px;
+}
+
+.section h3 {
+  font-size: 0.95rem;
+  color: #38bdf8;
+  margin-bottom: 6px;
+}
+
+.section ul {
+  padding-left: 18px;
+  color: #cbd5e1;
+  font-size: 0.9rem;
+}
+
+.section li {
+  margin-bottom: 4px;
+}
+
+.disabled-links li {
+  font-family: monospace;
+  color: #f87171;
+  word-break: break-all;
+}
